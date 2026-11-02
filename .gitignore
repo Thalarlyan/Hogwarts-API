@@ -18,6 +18,9 @@ mta_archives/
 
 # Local SQLite databases (cache, dev data)
 *.db
+*.db-journal
+*.db-wal
+*.db-shm
 *.sqlite
 *.sqlite-journal
 *.sqlite-wal

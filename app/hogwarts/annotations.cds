@@ -64,6 +64,12 @@ annotate service.Characters with @(
             Label : 'General Information',
             Target : '@UI.FieldGroup#GeneratedGroup',
         },
+        {
+            $Type : 'UI.ReferenceFacet',
+            ID : 'CharacterBooks',
+            Label : 'Books',
+            Target : 'books/@UI.LineItem',
+        },
     ],
     UI.LineItem : [
         {
@@ -90,6 +96,41 @@ annotate service.Characters with @(
             $Type : 'UI.DataField',
             Label : 'gender',
             Value : gender,
+        },
+    ],
+);
+
+annotate service.CharacterBooks with @(
+    UI.LineItem : [
+        {
+            $Type : 'UI.DataField',
+            Label : 'Book ID',
+            Value : bookID,
+        },
+        {
+            $Type : 'UI.DataField',
+            Label : 'Title',
+            Value : title,
+        },
+        {
+            $Type : 'UI.DataField',
+            Label : 'Author',
+            Value : author,
+        },
+        {
+            $Type : 'UI.DataField',
+            Label : 'Release Date',
+            Value : releaseDate,
+        },
+        {
+            $Type : 'UI.DataField',
+            Label : 'Pages',
+            Value : pages,
+        },
+        {
+            $Type : 'UI.DataField',
+            Label : 'Cover',
+            Value : cover,
         },
     ],
 );

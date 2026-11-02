@@ -1,5 +1,5 @@
 const cds = require('@sap/cds')
-const BASE = (process.env.HOGWARTS_API_URL || 'https://hogwarts-api.com/api').replace(/\/+$/, '')
+const { fetchCharacters: fetchAllCharacters } = require('./hogwarts-api')
 const CACHE_TTL = 5 * 60 * 1000
 
 let charactersCache
@@ -30,26 +30,13 @@ const toRow = character => ({
   image: character.image
 })
 
-async function requestJson(path) {
-  const response = await fetch(`${BASE}${path}`)
-  if (!response.ok) {
-    const error = new Error(`Hogwarts API returned HTTP ${response.status}`)
-    error.status = response.status
-    throw error
-  }
-  return response.json()
-}
-
 async function getCharacters() {
   if (charactersCache && Date.now() < cacheExpiresAt) return charactersCache
 
   if (!charactersRequest) {
-    charactersRequest = requestJson('/characters')
-      .then(body => {
-        if (!Array.isArray(body.data)) {
-          throw new Error('Hogwarts API returned an invalid characters response')
-        }
-        charactersCache = body.data
+    charactersRequest = fetchAllCharacters()
+      .then(characters => {
+        charactersCache = characters
         cacheExpiresAt = Date.now() + CACHE_TTL
         return charactersCache
       })
@@ -64,6 +51,16 @@ async function getCharacters() {
 function upstreamError(req, error) {
   const status = error.status === 404 ? 404 : 502
   return req.reject(status, error.message || 'Hogwarts API request failed')
+}
+
+async function ensureCharacterBooksTable() {
+  const db = await cds.connect.to('db')
+  try {
+    await db.run(SELECT.one.from('hogwarts.CharacterBooks').columns('characterID'))
+  } catch (error) {
+    if (!/no such table: hogwarts_CharacterBooks/.test(error.message)) throw error
+    await cds.deploy(cds.model || '*').to(db)
+  }
 }
 
 module.exports = class HogwartsService extends cds.ApplicationService {
@@ -121,10 +118,11 @@ module.exports = class HogwartsService extends cds.ApplicationService {
       const [parent] = req.params
       if (!parent) return next()
       const id = typeof parent === 'object' ? parent.ID : parent
-      // later: if nothing is cached, call the Gemini iFlow here and insert the rows
       return cds.db.run(SELECT.from('hogwarts.CharacterBooks').where({ characterID: id }))
     })
 
-    return super.init()
+    await super.init()
+    await ensureCharacterBooksTable()
+    return this
   }
 }
