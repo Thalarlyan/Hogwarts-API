@@ -241,32 +241,56 @@ function validateMatches(matches, characters, books) {
 async function ensureDatabase(model) {
   const db = await cds.connect.to('db')
   try {
-    await db.run(cds.ql.SELECT.one.from('hogwarts.CharacterBooks').columns('characterID'))
+    await db.run(cds.ql.SELECT.one.from('hogwarts.CharacterProfiles').columns('slug'))
+    await db.run(cds.ql.SELECT.one.from('hogwarts.CharacterBooks').columns('position'))
   } catch (error) {
-    if (!/no such table: hogwarts_CharacterBooks/.test(error.message)) throw error
+    if (!/no such (table|column)/.test(error.message)) throw error
     await cds.deploy(model).to(db)
   }
   return db
 }
 
-async function replaceCharacterBooks(db, pairs, books) {
+// characters are keyed by slug in the CAP service; positions follow the API's book order
+async function replaceCharacterBooks(db, pairs, books, characters) {
   const bookById = new Map(books.map(book => [book.id, book]))
+  const positionById = new Map(books.map((book, i) => [book.id, i + 1]))
+  const characterById = new Map(characters.map(character => [character.id, character]))
   const rows = pairs.map(pair => {
     const book = bookById.get(pair.bookID)
     return {
-      ...pair,
+      characterID: characterById.get(pair.characterID).slug,
+      bookID: pair.bookID,
+      position: positionById.get(pair.bookID),
       title: book.title,
       author: book.author || null,
       releaseDate: book.release_date || null,
       pages: Number.isInteger(book.pages) ? book.pages : null,
-      cover: book.cover || null
+      cover: book.cover || null,
+      summary: book.summary || null,
+      wiki: book.wiki || null
     }
   })
+  const checkedAt = new Date().toISOString()
+  const profiles = characters.map(c => ({
+    slug: c.slug,
+    data: JSON.stringify({
+      id: c.id, slug: c.slug, name: c.name, house: c.house, species: c.species, gender: c.gender,
+      image: c.image, born: c.born, died: c.died, blood_status: c.blood_status,
+      nationality: c.nationality, patronus: c.patronus, wiki: c.wiki,
+      alias_names: Array.isArray(c.alias_names) ? c.alias_names : []
+    }),
+    booksCheckedAt: checkedAt,
+    model: GEMINI_MODEL
+  }))
 
   await db.tx(async tx => {
     await tx.run(cds.ql.DELETE.from('hogwarts.CharacterBooks'))
+    await tx.run(cds.ql.DELETE.from('hogwarts.CharacterProfiles'))
     for (let start = 0; start < rows.length; start += 250) {
       await tx.run(cds.ql.INSERT.into('hogwarts.CharacterBooks').entries(rows.slice(start, start + 250)))
+    }
+    for (let start = 0; start < profiles.length; start += 250) {
+      await tx.run(cds.ql.INSERT.into('hogwarts.CharacterProfiles').entries(profiles.slice(start, start + 250)))
     }
   })
 
@@ -304,7 +328,7 @@ async function importCharacterBooks({ apiKey = process.env.GEMINI_API_KEY } = {}
   const model = await cds.load('*')
   const db = await ensureDatabase(model)
   try {
-    const rowCount = await replaceCharacterBooks(db, allMatches, books)
+    const rowCount = await replaceCharacterBooks(db, allMatches, books, characters)
     console.log(`Imported ${books.length} books and ${rowCount} character/book appearances from ${characters.length} characters.`)
   } finally {
     await db.disconnect()

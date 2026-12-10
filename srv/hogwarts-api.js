@@ -79,4 +79,10 @@ async function fetchBooks() {
   return body.data
 }
 
-module.exports = { requestJson, fetchCharacters, fetchBooks }
+async function fetchCharacter(slug) {
+  const body = await requestJson(`${API_BASE}/characters/${encodeURIComponent(slug)}`)
+  if (!body.data || typeof body.data.name !== 'string') throw new Error('Hogwarts API returned an invalid character')
+  return body.data
+}
+
+module.exports = { requestJson, fetchCharacters, fetchCharacter, fetchBooks }

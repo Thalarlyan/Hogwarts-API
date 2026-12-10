@@ -7,7 +7,8 @@
     "start": "cds-serve",
     "watch": "cds watch",
     "watch-hogwarts": "cds watch --open hogwarts/index.html?sap-ui-xx-viewCache=false --livereload false",
-    "import:books": "node scripts/import-character-books.js"
+    "import:books": "node scripts/import-character-books.js",
+    "mock:cpi": "node scripts/mock-cpi.js"
   },
   "cds": {
     "requires": {
@@ -41,7 +42,6 @@
     "app/*"
   ],
   "sapux": [
-    "app/hogwarts",
     "app/hogwarts"
   ]
 }

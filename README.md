@@ -1,26 +1,36 @@
 # Hogwarts-API
 2026/27/I SAP course work version control
 
-## Character queries
+## Architecture
 
-The CAP service exposes characters at `/odata/v4/hogwarts/Characters`. It fetches all pages of the upstream character catalogue before applying OData key lookups, exact filters on `ID`, `name`, and `house`, `$search` on character names, and paging with `$top` and `$skip`. The Fiori Elements filter bar presents `house` as a dropdown with the four Hogwarts houses.
-
-On startup, the service checks whether the `CharacterBooks` table exists and deploys the database model and CSV seed data if it is missing. Existing book-association rows are left untouched.
-
-Examples:
-
-```text
-/odata/v4/hogwarts/Characters('1')
-/odata/v4/hogwarts/Characters?$filter=ID%20eq%20'1'
-/odata/v4/hogwarts/Characters?$filter=house%20eq%20'Gryffindor'
-/odata/v4/hogwarts/Characters?$top=25&$skip=25&$count=true
+```
+SAPUI5 (Fiori elements) ──OData──> CAP ──> SAP Integration Suite iFlows ──> hogwarts-api.com
+                                    │                                   └──> Gemini API
+                                    └── SQLite (hogwarts.db): books per character, cached
 ```
 
-Paging is applied after filtering, and `$count=true` reports the number of matching characters before paging.
+- **HogwartsCharacters** iFlow: paging, name search and house filter (merged into one flow).
+- **HogwartsCharacterProfile** iFlow: character → Gemini decides which books it appears in → book data from the Hogwarts API.
 
-## Importing books and character appearances
+Setup, the Groovy scripts and test calls are in **[integration/README.md](integration/README.md)**.
 
-The importer reads every character page and all seven book records from the [Hogwarts API](https://hogwarts-api.com/getting-started/introduction). It sends batches of characters and the book/chapter data to Gemini through the [Gemini `generateContent` REST API](https://ai.google.dev/api/generate-content) to infer character appearances, then replaces the local `CharacterBooks` data in one database transaction. An import failure leaves the existing book associations unchanged.
+## Running
+
+1. Deploy the two iFlows and put the Process Integration Runtime service key into `.cdsrc-private.json` (see integration/README.md).
+2. `npm install`, then `npm run watch-hogwarts`.
+
+Without iFlow credentials CAP falls back to calling hogwarts-api.com directly for characters, and books stay empty. `npm run mock:cpi` gives you a local fake of both iFlows.
+
+## What the app does
+
+- **List**: pages of characters. Fiori elements loads the next page with "More" / scrolling. Name search uses the search field, and the **House** filter is a multi-select.
+- **Profile**: open a character to see its details. The **Books** section shows the books Gemini found the character in, with title, release date, pages and cover. Open a book for its summary.
+- The first time a profile is opened, CAP calls the profile iFlow (one Gemini request). The result is stored in `hogwarts.db`, so later visits don't use Gemini quota. If Gemini fails, the page shows a warning and tries again on the next visit.
+- Characters are keyed by their **slug**, e.g. `Characters('harry-potter')`, because the Hogwarts API fetches single characters by slug.
+
+## Optional: bulk import of books for all characters
+
+This is not needed when the profile iFlow is used, which looks books up per character on demand. The importer reads every character page and all seven book records from the [Hogwarts API](https://hogwarts-api.com/getting-started/introduction). It sends batches of characters and the book/chapter data to Gemini through the [Gemini `generateContent` REST API](https://ai.google.dev/api/generate-content) to infer character appearances, then replaces the local `CharacterBooks` and `CharacterProfiles` cache in one database transaction. An import failure leaves the existing book associations unchanged.
 
 Set a Gemini API key in the environment (do not commit it), then run:
 
